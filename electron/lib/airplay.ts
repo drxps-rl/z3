@@ -43,15 +43,18 @@ let starting: Promise<void> | null = null;
 let stopped = false;
 
 function helperPaths(): { binary: string; source: string } {
-    // Dev runs the TypeScript straight from electron/lib. A packaged build
-    // copies the compiled helper next to the unpacked Swift source.
-    const packaged = join(process.resourcesPath ?? '', 'airplay-helper');
-    if (process.resourcesPath && existsSync(packaged)) {
-        return { binary: packaged, source: join(process.resourcesPath, 'airplay.swift') };
-    }
+    // In dev the bundle runs from dist-electron, so the Swift source is one
+    // folder up. A packaged build ships it as an extra resource.
+    const candidates = [
+        join(process.resourcesPath ?? '', 'airplay.swift'),
+        join(here, 'airplay.swift'),
+        join(here, '../electron/lib/airplay.swift'),
+    ];
+    const from = candidates.find((path) => existsSync(path));
+    const compiled = join(process.resourcesPath ?? '', 'airplay-helper');
     return {
-        binary: join(tmpdir(), 'zeta-airplay-helper'),
-        source,
+        binary: existsSync(compiled) ? compiled : join(tmpdir(), 'zeta-airplay-helper'),
+        source: from ?? candidates[0],
     };
 }
 
