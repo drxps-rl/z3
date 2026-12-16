@@ -27,6 +27,7 @@ test('a desktop launch with a minimal PATH finds yt-dlp and passes the selected 
         const args = stdout.trimEnd().split('\n');
         assert.ok(args.includes('--ignore-config'));
         assert.equal(args[args.indexOf('--cookies-from-browser') + 1], profile);
+        assert.equal(args[args.indexOf('--remote-components') + 1], 'ejs:github');
         assert.equal(args.includes('--cookies'), false);
     } finally {
         await rm(home, { recursive: true, force: true });

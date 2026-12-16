@@ -63,39 +63,57 @@ export async function downloadWithYtDlp(
 
     const temp = await mkdtemp(join(tmpdir(), 'zeta-youtube-'));
     try {
-        const args = [
+        const baseArgs = [
             '--ignore-config', '--no-playlist', '--no-progress', '--js-runtimes', 'node',
             '--format', 'bestaudio[ext=m4a][protocol=https]',
             '--format-sort-force',
             '--format-sort', quality === 'best' ? 'abr' : `abr:${MAX_BITRATE_KBPS[quality]}`,
             '--output', '-',
         ];
-
         if (browserProfile) {
-            args.push('--cookies-from-browser', browserProfile, '--no-plugin-dirs');
+            baseArgs.push('--cookies-from-browser', browserProfile, '--no-plugin-dirs');
         } else if (cookiesFile) {
             // yt-dlp can write refreshed cookies back to its input. Give each
             // download its own copy and keep unrelated browser cookies out.
             const cookies = await readYoutubeCookies(cookiesFile);
             const privateCopy = join(temp, 'cookies.txt');
             await writeFile(privateCopy, cookies, { mode: 0o600 });
-            args.push('--cookies', privateCopy);
+            baseArgs.push('--cookies', privateCopy);
         }
-
-        args.push('--', `https://www.youtube.com/watch?v=${videoId}`);
-        const { stdout } = await execFileAsync(process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp', args, {
+        const url = `https://www.youtube.com/watch?v=${videoId}`;
+        const executable = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
+        const options = {
             cwd: temp,
             env: downloaderEnvironment(),
-            encoding: 'buffer',
+            encoding: 'buffer' as const,
             maxBuffer: 128 * 1024 * 1024,
             timeout: 90_000,
             windowsHide: true,
-        }).catch((error: NodeJS.ErrnoException & { stderr?: Buffer; killed?: boolean }) => {
+        };
+        // Recent yt-dlp builds need the EJS challenge solver to unlock YouTube
+        // audio formats. It is downloaded on demand unless already installed.
+        const argsFor = (remoteComponents: boolean) => [
+            ...baseArgs,
+            ...(remoteComponents ? ['--remote-components', 'ejs:github'] : []),
+            '--', url,
+        ];
+        const download = (remoteComponents = true): Promise<{ stdout: Buffer }> =>
+            execFileAsync(executable, argsFor(remoteComponents), options).catch((error: NodeJS.ErrnoException & { stderr?: Buffer; killed?: boolean }) => {
+                if (remoteComponents && /no such option: --remote-components|unrecognized arguments:.*--remote-components/i.test(error.stderr?.toString() ?? '')) {
+                    // Older yt-dlp builds don't have this option; try without it.
+                    return download(false);
+                }
+                throw error;
+            });
+        const { stdout } = await download().catch((error: NodeJS.ErrnoException & { stderr?: Buffer; killed?: boolean }) => {
             if (error.code === 'ENOENT') {
                 throw new Error('Zeta could not find yt-dlp. Install it in a standard location or add it to your PATH, then reopen Zeta.');
             }
             if (error.killed) throw new Error('The YouTube download via yt-dlp timed out.');
             const stderr = error.stderr?.toString() ?? '';
+            if (/no such option: --js-runtimes/i.test(stderr)) {
+                throw new Error('Zeta found an old yt-dlp. Update yt-dlp to the latest version and retry.');
+            }
             if (browserProfile && /decrypt|could not copy|cookie database|file is not a database|failed to load (?:browser )?cookies|failed to extract|keychain|keyring/i.test(stderr)) {
                 throw new Error('yt-dlp could not read cookies from this browser profile. Close the browser and retry, or choose Firefox or a cookies file in Settings.');
             }
@@ -104,6 +122,12 @@ export async function downloadWithYtDlp(
                 throw new Error(cookiesFile
                     ? 'YouTube rejected the session. Choose a fresh cookies.txt file in Settings.'
                     : 'YouTube requested sign-in. Choose a signed-in browser profile or a YouTube cookies file in Settings.');
+            }
+            if (/signature solving failed|n challenge solving failed|no supported JavaScript runtime|challenge solver script/i.test(stderr)) {
+                throw new Error('yt-dlp could not solve YouTube\'s player challenge. Update yt-dlp to the latest version and make sure you can reach github.com, then retry.');
+            }
+            if (/Requested format is not available|No (?:audio|video) formats found/i.test(stderr)) {
+                throw new Error('YouTube did not provide playable audio to yt-dlp. Update yt-dlp to the latest version and retry.');
             }
             // CLI errors may include signed media URLs or local file paths.
             throw new Error('yt-dlp could not download YouTube audio. Check that yt-dlp and Node.js 22+ or Deno are up to date.');
