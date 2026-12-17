@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { ytDlpErrorDetail } from '../electron/lib/yt-dlp.ts';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,4 +33,9 @@ test('a desktop launch with a minimal PATH finds yt-dlp and passes the selected 
     } finally {
         await rm(home, { recursive: true, force: true });
     }
+});
+
+test('yt-dlp error detail keeps the ERROR line and hides signed URLs', () => {
+    const detail = ytDlpErrorDetail('WARNING: something\nERROR: [youtube] abc: https://example.com/stream?sig=secret unavailable\n');
+    assert.equal(detail, 'ERROR: [youtube] abc: [url] unavailable');
 });

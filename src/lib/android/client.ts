@@ -319,13 +319,14 @@ export const androidClient: Routes = {
         const key = track?.id ?? trackId;
         const song = key ? data.songs[key]?.song ?? track ?? songCache.get(key) : undefined;
         if (!song) throw new Error('Choose a song to add.');
-        return storage.edit((state) => {
+        const saved = await storage.edit((state) => {
             const playlist = requirePlaylist(state, id);
             state.songs[song.id] ??= { song };
             const canonical = state.songs[song.id].song;
             if (!playlist.tracks.some((t) => t.id === song.id)) playlist.tracks.push(canonical);
             return canonical;
         });
+        return { song: saved };
     },
     async musicPlaylistRemoveTrack(id, trackId) {
         await storage.edit((state) => { const p = requirePlaylist(state, id); p.tracks = p.tracks.filter((t) => t.id !== trackId); });

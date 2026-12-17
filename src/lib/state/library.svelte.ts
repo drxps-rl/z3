@@ -167,7 +167,8 @@ class LibraryStore {
     }
 
     async addToPlaylist(playlistId: string, track: Song) {
-        if (!this.byId.has(playlistId)) {
+        const playlist = this.byId.get(playlistId);
+        if (!playlist) {
             console.warn(`Playlist with ID ${playlistId} not found.`);
             return;
         }
@@ -177,7 +178,8 @@ class LibraryStore {
         // Optimistic insert.
         this.update(playlistId, (p) => ({ ...p, tracks: [...p.tracks, plain] }));
         try {
-            const saved = await client.musicPlaylistAddTrack(playlistId, plain, undefined, getDownloadQuality());
+            const result = await client.musicPlaylistAddTrack(playlistId, plain, undefined, getDownloadQuality());
+            const saved = result.song;
             // Replace with the server's canonical (downloaded) version.
             this.update(playlistId, (p) => ({
                 ...p,
@@ -185,6 +187,9 @@ class LibraryStore {
                 thumbnail: p.thumbnail || bestThumbnailUrl(saved.thumbnails),
             }));
             if (saved.isDownloaded) this.markDownloaded(saved.id);
+            if (result.downloadError) {
+                toasts.info(`Added “${saved.title}” to “${playlist.name}”, but couldn't download it: ${result.downloadError}`, 7000);
+            }
         } catch (err) {
             this.update(playlistId, (p) => ({ ...p, tracks: p.tracks.filter((t) => t.id !== track.id) }));
             toasts.error(err);
@@ -230,11 +235,14 @@ class LibraryStore {
             0,
         );
         let added = 0;
+        let downloadFailures = 0;
+        let lastDownloadError = "";
         try {
             for (const track of missing) {
                 try {
                     const plain = $state.snapshot(track) as Song;
-                    const saved = await client.musicPlaylistAddTrack(playlistId, plain, undefined, getDownloadQuality());
+                    const result = await client.musicPlaylistAddTrack(playlistId, plain, undefined, getDownloadQuality());
+                    const saved = result.song;
                     this.update(playlistId, (p) => ({
                         ...p,
                         tracks: p.tracks.some((t) => t.id === saved.id)
@@ -243,13 +251,22 @@ class LibraryStore {
                         thumbnail: p.thumbnail || bestThumbnailUrl(saved.thumbnails),
                     }));
                     if (saved.isDownloaded) this.markDownloaded(saved.id, saved);
+                    if (result.downloadError) {
+                        downloadFailures++;
+                        lastDownloadError = result.downloadError;
+                    }
                     added++;
                 } catch (err) {
                     console.warn("Failed to add track to playlist:", err);
                 }
             }
-            if (added === missing.length) toasts.success(`Added ${added} ${added === 1 ? "song" : "songs"} to “${playlist.name}”.`);
-            else if (added > 0) toasts.info(`Added ${added} of ${missing.length} songs to “${playlist.name}”.`);
+            if (added === missing.length) {
+                if (downloadFailures) {
+                    toasts.info(`Added ${added} ${added === 1 ? "song" : "songs"} to “${playlist.name}”, but ${downloadFailures} couldn't be downloaded: ${lastDownloadError}`, 7000);
+                } else {
+                    toasts.success(`Added ${added} ${added === 1 ? "song" : "songs"} to “${playlist.name}”.`);
+                }
+            } else if (added > 0) toasts.info(`Added ${added} of ${missing.length} songs to “${playlist.name}”.`);
             else toasts.error(`Couldn't add songs to “${playlist.name}”.`);
             return added;
         } finally {

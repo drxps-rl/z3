@@ -14,6 +14,7 @@ const execFileAsync = promisify(execFile);
 
 import type {
     Playlist,
+    PlaylistAddResult,
     Song,
     Stream,
     Library,
@@ -1410,14 +1411,47 @@ export const routes = {
         return pending;
     },
 
-    async musicPlaylistAddTrack(playlistId: string, track?: Song, trackId?: string, quality: AudioQuality = 'best'): Promise<Song> {
+    async musicPlaylistAddTrack(playlistId: string, track?: Song, trackId?: string, quality: AudioQuality = 'best'): Promise<PlaylistAddResult> {
         await ensureStorage();
         assertPlaylistId(playlistId);
         if (!(await vfs.exists(playlistId))) throw new Error('Playlist not found');
+        const id = track?.id ?? trackId;
+        if (!id) throw new Error('Choose a song to add.');
 
         // Adding to a playlist is the trigger to actually persist the song.
         // (Downloaded outside the lock so a slow download doesn't block edits.)
-        const song = await routes.musicDownloadSong(track, trackId, quality);
+        // A failed download still adds the song to the playlist: keep an
+        // off-disk metadata record so the entry resolves next time the library loads.
+        let song: Song;
+        let downloadError: string | undefined;
+        try {
+            song = await routes.musicDownloadSong(track, trackId, quality);
+        } catch (error) {
+            downloadError = error instanceof Error ? error.message : String(error);
+            const existing = await metadata.get(id);
+            if (existing) {
+                const usable = existing.file && !(await vfs.exists(existing.file))
+                    ? { ...existing, file: undefined }
+                    : existing;
+                if (usable !== existing) await metadata.upsert(usable);
+                song = MetadataStore.toSong(usable);
+            } else if (track) {
+                const record: IndexRecord = {
+                    id: track.id,
+                    title: track.title || 'Untitled',
+                    artists: track.artists?.length ? track.artists : [{ name: 'Unknown Artist', thumbnails: [] }],
+                    album: track.album ?? null,
+                    duration: track.duration ?? 0,
+                    year: track.year,
+                    lyrics: track.lyrics ?? null,
+                    thumbnails: (track.thumbnails ?? []).filter((t) => !t.url?.startsWith(COVER_SCHEME)),
+                };
+                await metadata.upsert(record);
+                song = MetadataStore.toSong(record);
+            } else {
+                throw error;
+            }
+        }
         const record = await metadata.get(song.id);
 
         await withPlaylistLock(playlistId, async () => {
@@ -1431,7 +1465,7 @@ export const routes = {
             await writePlaylistEntries(playlistId, meta, [...entries.map((e) => e.block), playlistLinesForSong(song, record)]);
         });
 
-        return song;
+        return downloadError ? { song, downloadError } : { song };
     },
 
     async musicPlaylistRemoveTrack(playlistId: string, trackId: string): Promise<void> {

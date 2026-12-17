@@ -118,4 +118,10 @@ export interface Library {
     path: string;
 }
 
+export interface PlaylistAddResult {
+    song: Song;
+    /** Set when the song was added to the playlist but downloading its audio failed. */
+    downloadError?: string;
+}
+
 export type MusicProvider = "yt" | "js" | "fs"

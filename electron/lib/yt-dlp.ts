@@ -8,6 +8,13 @@ import { MAX_BITRATE_KBPS, type AudioQuality } from '../../src/lib/audio-quality
 const execFileAsync = promisify(execFile);
 const MAX_COOKIE_FILE_BYTES = 1024 * 1024;
 
+/** Last ERROR line from yt-dlp output, with URLs stripped so signed links aren't shown. */
+export function ytDlpErrorDetail(stderr: string): string {
+    const lines = stderr.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const line = [...lines].reverse().find((item) => /^ERROR:/i.test(item)) ?? lines.at(-1) ?? '';
+    return line.replace(/https?:\/\/\S+/gi, '[url]').replace(/\s+/g, ' ').slice(0, 240);
+}
+
 function downloaderEnvironment(): NodeJS.ProcessEnv {
     const env = { ...process.env };
     const home = homedir();
@@ -130,7 +137,11 @@ export async function downloadWithYtDlp(
                 throw new Error('YouTube did not provide playable audio to yt-dlp. Update yt-dlp to the latest version and retry.');
             }
             // CLI errors may include signed media URLs or local file paths.
-            throw new Error('yt-dlp could not download YouTube audio. Check that yt-dlp and Node.js 22+ or Deno are up to date.');
+            const detail = ytDlpErrorDetail(stderr);
+            console.warn('[yt-dlp] download failed:', detail);
+            throw new Error(detail
+                ? `yt-dlp could not download YouTube audio: ${detail}`
+                : 'yt-dlp could not download YouTube audio. Check that yt-dlp and Node.js 22+ or Deno are up to date.');
         });
         if (!stdout.length) throw new Error('yt-dlp returned empty YouTube audio.');
         return stdout;
