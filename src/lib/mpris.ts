@@ -21,7 +21,11 @@ export type MediaCommand =
     | { type: "setVolume"; volume: number };
 
 export interface AirPlayEvent {
-    type: "state" | "ended";
+    type: "ready" | "state" | "ended" | "picker" | "error";
+    /** `picker` events: whether the speaker menu is showing. */
+    open?: boolean;
+    /** `error` events. */
+    message?: string;
     active?: boolean;
     status?: "playing" | "paused" | "waiting";
     external?: boolean;

@@ -8,6 +8,7 @@ import { exposeIPC } from '@ephaptic/server/electron';
 import { routes } from './routes';
 import { initMpris, shutdownMpris, type MprisCommand } from './lib/mpris';
 import { callBackend, startBackend, stopBackend } from './lib/backend';
+import { onAirPlay, shutdownAirPlay } from './lib/airplay';
 import { coverIdFromUrl } from '../src/lib/covers';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -180,6 +181,13 @@ app.whenReady().then(() => {
 		onQuit: () => app.quit(),
 	}).catch((err) => console.warn('[mpris] init failed:', err));
 
+	// The macOS AirPlay helper reports playback and route changes; pass them on
+	// to the renderer the same way media commands are.
+	onAirPlay((event) => {
+		const win = BrowserWindow.getAllWindows()[0] ?? mainWindow;
+		if (!win?.isDestroyed()) win.webContents.send('zeta:airplay', event);
+	});
+
 	// macOS: re-create a window when the dock icon is clicked and none are open.
 	app.on('activate', () => {
 		if (BrowserWindow.getAllWindows().length === 0) createWindow();
@@ -194,6 +202,7 @@ app.on('window-all-closed', () => {
 // Release the MPRIS bus name cleanly so the desktop drops our entry.
 app.on('before-quit', () => {
 	shutdownMpris();
+	shutdownAirPlay();
 	stopBackend();
 });
 

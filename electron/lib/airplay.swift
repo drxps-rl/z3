@@ -16,6 +16,7 @@ import Foundation
 final class AirPlay: NSObject, AVRoutePickerViewDelegate {
     private let player = AVPlayer()
     private var statusObservation: NSKeyValueObservation?
+    private var externalObservation: NSKeyValueObservation?
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
     private var panel: NSPanel?
@@ -28,6 +29,13 @@ final class AirPlay: NSObject, AVRoutePickerViewDelegate {
         player.automaticallyWaitsToMinimizeStalling = true
 
         statusObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] _, _ in
+            self?.emitState()
+        }
+        // Zeta's own player is already audible on this Mac. This copy only
+        // exists for AirPlay receivers, so keep it silent until one is in use;
+        // otherwise opening the picker would play the song twice here.
+        externalObservation = player.observe(\.isExternalPlaybackActive, options: [.initial, .new]) { [weak self] player, _ in
+            player.isMuted = !player.isExternalPlaybackActive
             self?.emitState()
         }
         timeObserver = player.addPeriodicTimeObserver(

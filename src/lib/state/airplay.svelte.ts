@@ -1,10 +1,12 @@
 /**
  * macOS AirPlay for the song that is playing.
  *
- * One click opens the system picker. Tick This Mac and as many speakers as you
- * want; they play together and this Mac never stops. The native player is only
- * the copy those speakers receive, kept slightly ahead to cover AirPlay's
- * buffer. Other platforms get no control at all.
+ * One click opens the system picker. Pick one or more speakers and they play
+ * along; this Mac keeps playing through Zeta's own player throughout. The
+ * native player is only the copy those speakers receive: it stays muted until
+ * a speaker is in use and is kept slightly ahead to cover AirPlay's buffer.
+ * Closing the picker without choosing a speaker, or the speaker dropping off,
+ * stops the copy. Other platforms get no control at all.
  */
 import { client } from "$lib/ephaptic";
 import { onAirPlay } from "$lib/mpris";
@@ -102,19 +104,42 @@ export async function stopAirPlay(): Promise<number> {
     return position;
 }
 
+/** How long a route has to appear after the picker closes before we give up on it. */
+const ROUTE_GRACE_MS = 2500;
+let pickerCloseTimer: ReturnType<typeof setTimeout> | undefined;
+
 if (typeof window !== "undefined") {
     onAirPlay((event) => {
         if (event.type === "ended") {
             airplay.status = "paused";
             return;
         }
+        if (event.type === "error") {
+            airplay.error = event.message ?? "AirPlay stopped unexpectedly.";
+            return;
+        }
+        if (event.type === "picker") {
+            clearTimeout(pickerCloseTimer);
+            // Closed without choosing a speaker: stop the muted copy instead of
+            // leaving it running in the background.
+            if (event.open === false && airplay.active) {
+                pickerCloseTimer = setTimeout(() => {
+                    if (airplay.active && !airplay.external) void stopAirPlay();
+                }, ROUTE_GRACE_MS);
+            }
+            return;
+        }
         if (event.type !== "state") return;
-        airplay.active = !!event.active;
+        // `active` is the renderer's choice (picker opened / AirPlay stopped);
+        // the helper only reports the route and playback.
+        const wasExternal = airplay.external;
         airplay.external = !!event.external;
         airplay.status = event.status ?? "paused";
         airplay.position = event.position ?? airplay.position;
         airplay.duration = event.duration ?? airplay.duration;
         airplay.grouped = !!event.external;
         airplay.error = event.error ?? null;
+        // The speaker went away (switched off, or unticked in the menu bar).
+        if (wasExternal && !airplay.external && airplay.active) void stopAirPlay();
     });
 }

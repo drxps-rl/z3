@@ -20,14 +20,17 @@
         {disabled}
         onclick={(event) => {
             const rect = event.currentTarget.getBoundingClientRect();
-            const scale = window.devicePixelRatio || 1;
-            // Screen coordinates, origin at the bottom-left, which is what the
-            // native picker window is positioned with.
+            // AppKit positions windows in points (CSS pixels at 100% zoom, not
+            // device pixels) with the origin at the bottom-left of the screen.
+            // The title bar is hidden, so the page starts at the window's top.
+            const zoom = window.outerWidth / window.innerWidth || 1;
+            const left = window.screenX + rect.left * zoom;
+            const bottom = window.screenY + rect.bottom * zoom;
             void openAirPlayPicker({
-                x: (window.screenX + rect.left) * scale,
-                y: (window.screenY + window.outerHeight - rect.bottom) * scale,
-                width: rect.width * scale,
-                height: rect.height * scale,
+                x: left,
+                y: window.screen.height - bottom,
+                width: rect.width * zoom,
+                height: rect.height * zoom,
             });
         }}
     >

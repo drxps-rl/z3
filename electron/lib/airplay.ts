@@ -2,17 +2,18 @@
  * macOS AirPlay for the current song.
  *
  * AVRoutePickerView only routes audio that an AVPlayer is playing, and Zeta's
- * audible player is a Chromium <audio> element. This helper plays the same URL
- * through a small AVPlayer (electron/lib/airplay.swift) and opens the system
- * AirPlay picker against that player. The renderer keeps Zeta's own <audio>
- * paused and in sync while the route is external, then takes the song back
- * when AirPlay disconnects.
+ * audible player is a Chromium <audio> element. This helper plays a second copy
+ * of the same song through a small AVPlayer (electron/lib/airplay.swift) and
+ * opens the system AirPlay picker against that player. Zeta's own <audio> keeps
+ * playing on this Mac; the helper's copy stays muted until a receiver is picked,
+ * and the renderer keeps it in sync with Zeta's clock.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
+import { createHash, randomUUID } from 'crypto';
 import { createServer, type Server } from 'http';
 import { createInterface } from 'readline';
-import { existsSync } from 'fs';
-import { chmod, mkdir } from 'fs/promises';
+import { existsSync, readFileSync } from 'fs';
+import { chmod, mkdir, rename, rm } from 'fs/promises';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
@@ -36,49 +37,60 @@ type AirPlayEvent =
     | { type: 'error'; message: string };
 
 const here = dirname(fileURLToPath(import.meta.url));
-const source = join(here, 'airplay.swift');
 
 let child: ChildProcessWithoutNullStreams | null = null;
 let starting: Promise<void> | null = null;
 let stopped = false;
 
-function helperPaths(): { binary: string; source: string } {
-    // In dev the bundle runs from dist-electron, so the Swift source is one
-    // folder up. A packaged build ships it as an extra resource.
+function helperPaths(): { binary: string; source: string | null } {
+    // Packaged builds ship the Swift source as an extra resource (see the mac
+    // build config in package.json). In dev the bundle runs from dist-electron,
+    // so the source is in the repo's electron/lib folder.
     const candidates = [
         join(process.resourcesPath ?? '', 'airplay.swift'),
         join(here, 'airplay.swift'),
         join(here, '../electron/lib/airplay.swift'),
     ];
-    const from = candidates.find((path) => existsSync(path));
-    const compiled = join(process.resourcesPath ?? '', 'airplay-helper');
-    return {
-        binary: existsSync(compiled) ? compiled : join(tmpdir(), 'zeta-airplay-helper'),
-        source: from ?? candidates[0],
-    };
+    const source = candidates.find((path) => existsSync(path)) ?? null;
+    const prebuilt = join(process.resourcesPath ?? '', 'airplay-helper');
+    if (existsSync(prebuilt)) return { binary: prebuilt, source };
+    // Key the compiled helper on its source, so an app update with a changed
+    // helper never runs an older binary left in the temp folder.
+    const hash = source ? createHash('sha256').update(readFileSync(source)).digest('hex').slice(0, 16) : 'missing';
+    return { binary: join(tmpdir(), `zeta-airplay-helper-${hash}`), source };
 }
 
 async function compile(binary: string, from: string): Promise<void> {
     await mkdir(dirname(binary), { recursive: true });
-    await new Promise<void>((resolve, reject) => {
-        const compiler = spawn('/usr/bin/swiftc', [
-            '-O',
-            '-parse-as-library',
-            '-framework', 'AVFoundation',
-            '-framework', 'AVKit',
-            '-framework', 'AppKit',
-            '-o', binary,
-            from,
-        ]);
-        let errors = '';
-        compiler.stderr.on('data', (chunk) => { errors += chunk.toString(); });
-        compiler.on('error', reject);
-        compiler.on('close', (code) => {
-            if (code === 0) resolve();
-            else reject(new Error(errors.trim() || `swiftc exited ${code}`));
+    // Compile to a temporary name and rename, so an interrupted build never
+    // leaves a half-written binary that a later launch would try to run.
+    const partial = `${binary}.${randomUUID()}.part`;
+    try {
+        await new Promise<void>((resolve, reject) => {
+            const compiler = spawn('/usr/bin/swiftc', [
+                '-O',
+                '-parse-as-library',
+                '-framework', 'AVFoundation',
+                '-framework', 'AVKit',
+                '-framework', 'AppKit',
+                '-o', partial,
+                from,
+            ]);
+            let errors = '';
+            compiler.stderr.on('data', (chunk) => { errors += chunk.toString(); });
+            compiler.on('error', (error) => reject(new Error(
+                `AirPlay needs the Xcode command-line tools (swiftc). Install them with "xcode-select --install". (${error.message})`,
+            )));
+            compiler.on('close', (code) => {
+                if (code === 0) resolve();
+                else reject(new Error(errors.trim() || `swiftc exited ${code}`));
+            });
         });
-    });
-    await chmod(binary, 0o755);
+        await chmod(partial, 0o755);
+        await rename(partial, binary);
+    } finally {
+        await rm(partial, { force: true }).catch(() => {});
+    }
 }
 
 function listen(process: ChildProcessWithoutNullStreams) {
@@ -117,7 +129,7 @@ async function ensure(): Promise<ChildProcessWithoutNullStreams> {
     starting = (async () => {
         const { binary, source: from } = helperPaths();
         if (!existsSync(binary)) {
-            if (!existsSync(from)) throw new Error('AirPlay helper source is missing.');
+            if (!from) throw new Error('AirPlay helper source is missing.');
             await compile(binary, from);
         }
         const next = spawn(binary, [], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -159,16 +171,33 @@ export function onAirPlay(listener: (event: AirPlayEvent) => void): () => void {
  */
 let share: { server: Server; url: string } | null = null;
 
-function shareAudio(bytes: Uint8Array, mimetype: string): Promise<string> {
+/** Stop serving the shared song, including keep-alive connections AVPlayer still holds. */
+function closeShare() {
     share?.server.close();
+    share?.server.closeAllConnections();
+    share = null;
+}
+
+function shareAudio(bytes: Uint8Array, mimetype: string): Promise<string> {
+    closeShare();
     const body = Buffer.from(bytes);
     const type = mimetype || 'audio/mp4';
+    // A random path keeps other local processes from guessing the URL.
+    const path = `/${randomUUID()}`;
     return new Promise((resolve, reject) => {
         const server = createServer((request, response) => {
-            const match = request.headers.range && /bytes=(\d+)-(\d*)/.exec(request.headers.range);
+            if (request.url !== path) {
+                response.writeHead(404).end();
+                return;
+            }
+            const match = request.headers.range && /^bytes=(\d+)-(\d*)$/.exec(request.headers.range.trim());
             if (match) {
                 const start = Number(match[1]);
-                const end = match[2] ? Number(match[2]) : body.length - 1;
+                const end = Math.min(match[2] ? Number(match[2]) : body.length - 1, body.length - 1);
+                if (!Number.isSafeInteger(start) || start >= body.length || end < start) {
+                    response.writeHead(416, { 'Content-Range': `bytes */${body.length}` }).end();
+                    return;
+                }
                 response.writeHead(206, {
                     'Content-Type': type,
                     'Content-Range': `bytes ${start}-${end}/${body.length}`,
@@ -185,7 +214,7 @@ function shareAudio(bytes: Uint8Array, mimetype: string): Promise<string> {
         server.listen(0, '127.0.0.1', () => {
             const address = server.address();
             const port = address && typeof address === 'object' ? address.port : 0;
-            share = { server, url: `http://127.0.0.1:${port}/song` };
+            share = { server, url: `http://127.0.0.1:${port}${path}` };
             resolve(share.url);
         });
     });
@@ -214,8 +243,7 @@ export async function airplayShowPicker(anchor?: { x: number; y: number; width: 
 export async function airplayStop(): Promise<AirPlayState> {
     stopped = true;
     if (child) send({ type: 'stop' });
-    share?.server.close();
-    share = null;
+    closeShare();
     latest = { ...latest, active: false, external: false, status: 'paused' };
     return latest;
 }
@@ -231,6 +259,7 @@ export function airplayState(): AirPlayState {
 }
 
 export function shutdownAirPlay() {
+    closeShare();
     if (!child) return;
     child.kill();
     child = null;

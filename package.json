@@ -55,7 +55,13 @@
 				}
 			],
 			"icon": "static/icons/icon.icns",
-			"category": "public.app-category.entertainment"
+			"category": "public.app-category.entertainment",
+			"extraResources": [
+				{
+					"from": "electron/lib/airplay.swift",
+					"to": "airplay.swift"
+				}
+			]
 		},
 		"linux": {
 			"target": [
