@@ -22,6 +22,7 @@
     import { ui } from "$lib/state/ui.svelte";
     import { trackMenu } from "$lib/actions";
     import { formatTime } from "$lib/utils";
+    import AirPlayButton from "$lib/components/AirPlayButton.svelte";
     import type { Song, VideoStreamInfo } from "$lib/schema";
 
     interface Props {
@@ -714,6 +715,7 @@
                 </button>
                 <Slider value={playerState.muted ? 0 : playerState.volume} max={1} live onchange={setVolume} label="Volume" />
                 <Icon name="volume-2" />
+                <AirPlayButton disabled={!playerState.stream?.data?.byteLength} />
             </div>
         </div>
     </div>

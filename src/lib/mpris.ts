@@ -20,8 +20,24 @@ export type MediaCommand =
     | { type: "setShuffle"; shuffle: boolean }
     | { type: "setVolume"; volume: number };
 
+export interface AirPlayEvent {
+    type: "ready" | "state" | "ended" | "picker" | "error";
+    /** `picker` events: whether the speaker menu is showing. */
+    open?: boolean;
+    /** `error` events. */
+    message?: string;
+    active?: boolean;
+    status?: "playing" | "paused" | "waiting";
+    external?: boolean;
+    position?: number;
+    duration?: number;
+    group?: boolean;
+    error?: string;
+}
+
 interface ZetaBridge {
     onMediaCommand: (callback: (command: MediaCommand) => void) => () => void;
+    onAirPlay?: (callback: (event: AirPlayEvent) => void) => () => void;
 }
 
 function bridge(): ZetaBridge | undefined {
@@ -34,4 +50,9 @@ function bridge(): ZetaBridge | undefined {
  */
 export function onMediaCommand(callback: (command: MediaCommand) => void): () => void {
     return bridge()?.onMediaCommand(callback) ?? (() => {});
+}
+
+/** Playback reports from the macOS AirPlay helper. No-op off macOS. */
+export function onAirPlay(callback: (event: AirPlayEvent) => void): () => void {
+    return bridge()?.onAirPlay?.(callback) ?? (() => {});
 }

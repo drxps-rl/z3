@@ -32,6 +32,7 @@
     import { sendArt, receiveArt } from "$lib/transitions";
     import { artistNames, formatTime } from "$lib/utils";
     import { slide } from "svelte/transition";
+    import AirPlayButton from "$lib/components/AirPlayButton.svelte";
 
     // A guest acting as a remote control (connected, not playing out loud) shows
     // and controls the other device's playback. The transport functions route
@@ -50,6 +51,7 @@
     const fav = $derived(track ? libraryState.isFavourite(track.id) : false);
     const pct = $derived(duration ? (time / duration) * 100 : 0);
     const volumeIcon = $derived(volume === 0 ? "volume-x" : volume < 0.4 ? "volume-1" : "volume-2");
+    const airplayUrlReady = $derived(!!playerState.stream?.data?.byteLength);
 
     let glowEl = $state<HTMLDivElement>();
     let capsuleEl = $state<HTMLDivElement>();
@@ -209,6 +211,9 @@
                     <div class="group vol">
                         <button class="icon-btn sm" title="Mute (M)" onclick={toggleMute}><Icon name={volumeIcon} /></button>
                         <Slider value={volume} max={1} live onchange={setVolume} format={(v) => `${Math.round(v * 100)}%`} label="Volume" />
+                        {#if !remote}
+                            <AirPlayButton disabled={!airplayUrlReady} />
+                        {/if}
                         <button class="icon-btn sm" class:on={pinned} title={pinned ? "Unpin" : "Keep expanded"} onclick={() => (pinned = !pinned)}>
                             <Icon name={pinned ? "pin-off" : "pin"} />
                         </button>

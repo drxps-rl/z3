@@ -434,6 +434,9 @@ export const androidClient: Routes = {
         return summarize(await storage.snapshot(), limit, filter);
     },
     mprisUpdate: noop, clearRPC: noop, async setRPC() { return null; }, async rpcArtwork() { return ''; },
+    airplayAvailable: () => false,
+    airplayState: () => ({ active: false, status: 'paused' as const, external: false, position: 0, duration: 0, volume: 1, loaded: false }),
+    airplayLoad: unsupported, airplayShare: unsupported, airplayTransport: unsupported, airplayShowPicker: unsupported, airplayStop: unsupported,
     windowMinimize: noop, async windowMaximizeToggle() { return false; }, async windowIsMaximized() { return false; },
     windowClose: noop, windowResizeStart: noop, windowResizeMove: noop, windowResizeEnd: noop,
 };

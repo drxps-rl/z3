@@ -47,6 +47,13 @@
     import AndroidPlayer from './AndroidPlayer.svelte';
     import { androidPreferences } from '$lib/state/android.svelte';
     import { ScrobbleTracker } from '$lib/scrobbling/tracker';
+    import {
+        airplay,
+        airplaySeek,
+        airplaySetPaused,
+        airplaySetVolume,
+        handoffToAirPlay,
+    } from '$lib/state/airplay.svelte';
 
     let audio = $state<HTMLAudioElement>();
     const scrobbler = new ScrobbleTracker(
@@ -94,6 +101,44 @@
     $effect(() => {
         analyser.setVolume(playerState.muted ? 0 : playerState.volume);
         analyser.setEffects([...audioEffects.bands], audioEffects.leveling);
+    });
+
+    /* ------------------------------ AirPlay ------------------------------- */
+    // This Mac never gives the song up. The native player is a second copy that
+    // the system picker can share with other speakers, and it follows our clock
+    // so the group stays together. Zeta's own audio keeps playing throughout.
+
+    $effect(() => {
+        const stream = playerState.stream;
+        if (!airplay.active || !stream?.data?.byteLength) return;
+        const position = untrack(() => playerState.currentTime || 0);
+        const volume = untrack(() => (playerState.muted ? 0 : playerState.volume));
+        const paused = untrack(() => playerState.paused);
+        void handoffToAirPlay(stream, position, volume, paused);
+    });
+
+    $effect(() => {
+        if (!airplay.active) return;
+        const paused = playerState.paused;
+        untrack(() => void airplaySetPaused(paused));
+    });
+
+    $effect(() => {
+        if (!airplay.active) return;
+        const volume = playerState.muted ? 0 : playerState.volume;
+        untrack(() => void airplaySetVolume(volume));
+    });
+
+    // AirPlay buffers for about two seconds. Once a speaker has joined, nudge the
+    // shared copy ahead of this Mac so the rooms land together. This Mac's own
+    // audio is never paused or moved.
+    const AIRPLAY_LEAD = 2;
+
+    $effect(() => {
+        if (!airplay.grouped) return;
+        const here = playerState.currentTime || 0;
+        const target = Math.min(here + AIRPLAY_LEAD, playerState.duration || here + AIRPLAY_LEAD);
+        if (Math.abs(airplay.position - target) > 0.7) untrack(() => void airplaySeek(target));
     });
 
     /* -------------------------- session restore --------------------------- */

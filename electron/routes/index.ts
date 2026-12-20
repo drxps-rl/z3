@@ -8,6 +8,7 @@ import { callBackend } from '../lib/backend';
 import { updateRoutes } from '../lib/updates';
 import { nearbyRoutes } from '../lib/nearby';
 import { wayshipRoutes } from '../lib/wayship';
+import { airplayRoutes } from '../lib/airplay';
 
 import { Client, type SetActivity, type SetActivityResponse } from '@xhayper/discord-rpc';
 
@@ -394,6 +395,7 @@ export const routes = {
     ...updateRoutes,
     ...nearbyRoutes,
     ...wayshipRoutes,
+    ...airplayRoutes,
     async openScrobblingLink(url: string): Promise<void> {
         const target = new URL(url);
         if (target.protocol !== 'https:' || !['www.last.fm', 'last.fm', 'listenbrainz.org'].includes(target.hostname)) throw new Error('Invalid account connection link.');

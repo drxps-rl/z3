@@ -638,7 +638,13 @@ export function togglePlay() {
 export function seek(seconds: number) {
     if (remoteControl?.('seek', Math.max(0, seconds))) return;
     const max = playerState.duration || 0;
-    playerState.currentTime = Math.min(Math.max(0, seconds), max);
+    const next = Math.min(Math.max(0, seconds), max);
+    playerState.currentTime = next;
+    // The <audio> element is paused while AirPlay owns the song, so a bound
+    // currentTime would otherwise be ignored. The player forwards this seek.
+    void import('$lib/state/airplay.svelte').then(({ airplay, airplaySeek }) => {
+        if (airplay.active) void airplaySeek(next);
+    });
 }
 
 export function seekBy(delta: number) {

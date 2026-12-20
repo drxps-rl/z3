@@ -33,6 +33,7 @@
     import { peers } from "$lib/state/peers.svelte";
     import type { Song } from "$lib/schema";
     import RemoteVisualizerAudio from "$lib/components/RemoteVisualizerAudio.svelte";
+    import AirPlayButton from "$lib/components/AirPlayButton.svelte";
 
     // A connected guest can show the remote track even when this device is
     // not the playback target. This keeps the visualizer/lyrics surface alive
@@ -401,6 +402,7 @@
             <button class="icon-btn sm" onclick={toggleMute} title="Mute"><Icon name={playerState.muted || !playerState.volume ? "volume-x" : "volume-1"} /></button>
             <Slider value={playerState.muted ? 0 : playerState.volume} max={1} live onchange={setVolume} label="Volume" />
             <Icon name="volume-2" />
+            <AirPlayButton disabled={!playerState.stream?.data?.byteLength} />
         </div>
     </div>
 {/snippet}

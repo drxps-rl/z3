@@ -21,6 +21,13 @@ Desktop includes music search and discovery, playlists, favourites, queue-based
 autoplay and radio, lyrics, visualizers, and a video mode for matching music
 videos. Playback can use the supported music providers or your own local library.
 
+On macOS, the player bar has an **AirPlay** button. It opens the system speaker
+picker: tick **This Mac** and any number of HomePods, Apple TVs or other
+receivers, and they all play the song together. This Mac keeps playing either
+way. The button switches on once the song has loaded, including songs saved on
+this Mac. Building the picker needs the Xcode command-line tools (`swiftc`);
+Zeta compiles the helper the first time you use it.
+
 ## Android
 
 Android runs independently of the desktop app. The Svelte interface is bundled with
