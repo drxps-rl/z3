@@ -4,8 +4,8 @@
 
     const options = [
         { name: "Music", href: "/music", icon: "audio-lines", enabled: true, hue: 262 },
-        { name: "Movies", icon: "clapperboard", hue: 12 },
-        { name: "Anime", icon: "sparkles", hue: 320 },
+        { name: "Movies", href: "/watch/movies", icon: "clapperboard", enabled: true, hue: 12 },
+        { name: "Anime", href: "/watch/anime", icon: "sparkles", enabled: true, hue: 320 },
         { name: "Manga", icon: "book-open", hue: 190 },
     ];
 </script>
@@ -158,8 +158,7 @@
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
     }
-    /* lite mode: flat tiles, no hue gradients or glow. Music (the one that works)
-       is the bright primary; the rest are quiet and dim. */
+    /* Lite mode: highlight available sections without gradients or glow. */
     :global(:root.lite) .launch {
         gap: 36px;
     }

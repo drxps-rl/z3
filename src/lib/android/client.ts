@@ -1,4 +1,5 @@
-import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import { anameCatalogUrl, anameLink, parseAnamePage } from '../aname';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { FileTransfer } from '@capacitor/file-transfer';
 import type { NearbyEndpoint } from '../nearby-pairing';
@@ -240,6 +241,18 @@ export const androidClient: Routes = {
     updateStatus: async () => (await import('./updates')).updateRoutes.updateStatus(),
     checkForZetaUpdate: async () => (await import('./updates')).updateRoutes.checkForZetaUpdate(),
     applyZetaUpdate: async () => (await import('./updates')).updateRoutes.applyZetaUpdate(),
+    async anameCatalog(search) {
+        const response = await CapacitorHttp.get({
+            url: anameCatalogUrl(search), connectTimeout: 15_000, readTimeout: 15_000,
+            responseType: 'json', disableRedirects: true,
+        });
+        if (response.status !== 200) throw new Error(`Aname returned HTTP ${response.status}`);
+        return parseAnamePage(response.data, search.format);
+    },
+    async openAname(target) {
+        const { Browser } = await import('@capacitor/browser');
+        await Browser.open({ url: anameLink(target) });
+    },
     async openScrobblingLink(url) {
         const target = new URL(url);
         if (target.protocol !== 'https:' || !['www.last.fm', 'last.fm', 'listenbrainz.org'].includes(target.hostname)) throw new Error('Invalid account connection link.');

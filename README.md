@@ -4,6 +4,15 @@ Media for all.
 
 Zeta lets you listen to your playlists and **own** your music, on desktop and Android.
 
+## Anime and movies
+
+Choose **Anime** for TV series or **Movies** for anime films on the welcome screen.
+Browse or search [Aname](https://aname.c00l.site/discover), then select a title to
+open it in your browser on desktop or a browser tab on Android. Aname handles
+episode selection, playback and sign-in. Zeta sends the selected format, search
+and page to Aname and loads posters from its artwork providers. If the catalogue
+is unavailable, **Open on Aname** opens the same search directly.
+
 ## Desktop
 
 ```sh
