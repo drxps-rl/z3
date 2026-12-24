@@ -4,7 +4,7 @@
 
     const options = [
         { name: "Music", href: "/music", icon: "audio-lines", enabled: true, hue: 262 },
-        { name: "Movies", href: "/watch/movies", icon: "clapperboard", enabled: true, hue: 12 },
+        { name: "Movies", icon: "clapperboard", hue: 12 },
         { name: "Anime", href: "/watch/anime", icon: "sparkles", enabled: true, hue: 320 },
         { name: "Manga", icon: "book-open", hue: 190 },
     ];

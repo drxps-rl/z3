@@ -8,7 +8,7 @@
 
     let { format }: { format: AnameQuery['format'] } = $props();
     const movies = $derived(format === 'Movie');
-    const name = $derived(movies ? 'Movies' : 'Anime');
+    const name = $derived(movies ? 'Anime films' : 'Anime');
     let main: HTMLElement;
     let input = $state('');
     let page = $state(1);
@@ -67,9 +67,9 @@
         <nav aria-label="Media">
             <a href="/" class="btn btn-ghost"><Icon name="arrow-left" />Home</a>
             {#if movies}
-                <a class="btn" href="/watch/anime"><Icon name="sparkles" />Anime</a>
+                <a class="btn" href="/watch/anime"><Icon name="sparkles" />Series</a>
             {:else}
-                <a class="btn" href="/watch/movies"><Icon name="clapperboard" />Movies</a>
+                <a class="btn" href="/watch/anime/films"><Icon name="clapperboard" />Films</a>
             {/if}
         </nav>
 
@@ -77,7 +77,7 @@
             <div>
                 <h1 class="page-title">{name}</h1>
                 <button class="source" onclick={() => open(search)}>
-                    {movies ? 'Anime films' : 'TV series'} on Aname <Icon name="external-link" size={15} />
+                    {movies ? 'Films' : 'TV series'} on Aname <Icon name="external-link" size={15} />
                 </button>
             </div>
             <label>
